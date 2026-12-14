@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>XSS Learning Lab</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, Arial, sans-serif; }
+    body { margin: 0; background: #f3f6fb; color: #172033; }
+    header { background: #172b4d; color: white; padding: 26px max(20px, calc((100% - 980px)/2)); }
+    main { max-width: 980px; margin: 24px auto; padding: 0 18px 40px; }
+    .notice { background: #fff4d6; border: 1px solid #e6c66c; padding: 14px 16px; border-radius: 10px; }
+    .card { background: white; border: 1px solid #dce3ef; border-radius: 12px; padding: 18px; margin: 18px 0; box-shadow: 0 3px 12px #14213d0a; }
+    h1 { margin: 0 0 6px; font-size: 1.8rem; }
+    h2 { margin-top: 0; font-size: 1.2rem; }
+    p { line-height: 1.5; }
+    label { display: block; font-weight: 650; margin: 12px 0 6px; }
+    input, textarea { box-sizing: border-box; width: 100%; padding: 10px; border: 1px solid #b9c5d6; border-radius: 7px; font: inherit; }
+    textarea { min-height: 76px; resize: vertical; }
+    button { margin-top: 10px; border: 0; border-radius: 7px; padding: 10px 15px; background: #2457c5; color: white; font-weight: 650; cursor: pointer; }
+    button.secondary { background: #52627a; }
+    .output { margin-top: 12px; padding: 12px; border: 1px dashed #9eacc0; border-radius: 8px; min-height: 28px; overflow-wrap: anywhere; }
+    iframe { display: block; width: 100%; height: 150px; border: 1px solid #b9c5d6; border-radius: 8px; background: white; margin-top: 10px; }
+    code { background: #edf1f7; padding: 2px 5px; border-radius: 4px; }
+    .small { color: #536179; font-size: .92rem; }
+    footer { color: #657188; text-align: center; padding: 20px; font-size: .9rem; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>XSS Learning Lab</h1>
+  <div>Practice understanding reflected, stored, and DOM-based cross-site scripting.</div>
+</header>
+<main>
+  <div class="notice">
+    <strong>Safety boundary:</strong> This is a deliberately vulnerable teaching demo. Each vulnerable output runs
+    only inside a sandboxed iframe with an opaque origin. It cannot read this page's cookies or storage,
+    access the parent page, or make same-origin requests. Use only with test payloads you understand.
+    Do not add real credentials, personal data, or third-party scripts.
+  </div>
+
+  <section class="card">
+    <h2>1. Reflected XSS (simulated)</h2>
+    <p>In a vulnerable application, untrusted input may be reflected into the response as HTML instead of being encoded.</p>
+    <label for="reflected">Try a harmless test string or a basic proof-of-execution payload</label>
+    <input id="reflected" value='&lt;img src=x onerror=alert("Reflected XSS")&gt;' autocomplete="off">
+    <button id="runReflected">Render in isolated preview</button>
+    <div class="small">Conceptual vulnerable sink: <code>preview.innerHTML = userInput</code></div>
+    <iframe id="reflectedFrame" title="Isolated reflected XSS preview" sandbox="allow-scripts"></iframe>
+  </section>
+
+  <section class="card">
+    <h2>2. Stored XSS (simulated)</h2>
+    <p>Stored XSS occurs when an application saves untrusted content and later renders it unsafely. This demo stores text in page memory only (not a server or browser storage).</p>
+    <label for="stored">Comment</label>
+    <textarea id="stored" placeholder="Enter a test comment...">&lt;svg onload=alert("Stored XSS")&gt;</textarea>
+    <button id="saveStored">Save comment in this demo</button>
+    <div class="small">Conceptual vulnerable sink: <code>commentContainer.innerHTML = savedComment</code></div>
+    <iframe id="storedFrame" title="Isolated stored XSS preview" sandbox="allow-scripts"></iframe>
+  </section>
+
+  <section class="card">
+    <h2>3. DOM-based XSS (simulated)</h2>
+    <p>DOM XSS happens when client-side JavaScript reads an attacker-controlled source (such as a URL fragment) and passes it to an unsafe sink.</p>
+    <label for="domInput">Simulated URL fragment</label>
+    <input id="domInput" value='&lt;img src=x onerror=alert("DOM XSS")&gt;' autocomplete="off">
+    <button id="runDom">Process fragment in isolated preview</button>
+    <div class="small">Conceptual vulnerable flow: <code>location.hash → innerHTML</code></div>
+    <iframe id="domFrame" title="Isolated DOM XSS preview" sandbox="allow-scripts"></iframe>
+  </section>
+
+  <section class="card">
+    <h2>What to observe</h2>
+    <ul>
+      <li><strong>Reflected:</strong> input is immediately rendered in the response.</li>
+      <li><strong>Stored:</strong> input is saved and rendered later for a viewer.</li>
+      <li><strong>DOM-based:</strong> browser-side code moves data from a source to a dangerous sink.</li>
+    </ul>
+    <p><strong>Defenses:</strong> prefer <code>textContent</code> over <code>innerHTML</code>, use context-aware output encoding, sanitize HTML with a maintained allow-list sanitizer when HTML is required, validate URLs, and deploy a restrictive Content Security Policy as defense in depth.</p>
+    <button class="secondary" id="reset">Reset demos</button>
+  </section>
+</main>
+<footer>Educational XSS sandbox • No server-side storage • No external network calls from the demo frames</footer>
+
+<script>
+  // The parent page treats user input as data and sends it to a sandboxed,
+  // opaque-origin iframe. The intentionally unsafe innerHTML sink exists
+  // only inside that restricted frame.
+  function renderIsolated(frameId, userMarkup) {
+    const frame = document.getElementById(frameId);
+    const doc = `<!doctype html>
+      <meta charset="utf-8">
+      <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; img-src data:; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+      <style>body{font:14px system-ui,Arial;padding:10px;color:#172033} .tag{color:#536179;font-size:12px}</style>
+      <div class="tag">Isolated preview (sandboxed origin)</div>
+      <div id="vulnerableOutput"></div>
+      <script>
+        const untrustedInput = ${JSON.stringify(userMarkup)};
+        // INTENTIONALLY VULNERABLE SINK FOR THE EXERCISE:
+        document.getElementById('vulnerableOutput').innerHTML = untrustedInput;
+      <\/script>`;
+    frame.srcdoc = doc;
+  }
+
+  document.getElementById('runReflected').addEventListener('click', () => {
+    renderIsolated('reflectedFrame', document.getElementById('reflected').value);
+  });
+
+  let savedComment = '';
+  document.getElementById('saveStored').addEventListener('click', () => {
+    savedComment = document.getElementById('stored').value;
+    renderIsolated('storedFrame', savedComment);
+  });
+
+  document.getElementById('runDom').addEventListener('click', () => {
+    // Simulates reading a URL fragment, without changing the real page URL.
+    const simulatedHash = '#' + document.getElementById('domInput').value;
+    renderIsolated('domFrame', decodeURIComponent(simulatedHash.slice(1)));
+  });
+
+  document.getElementById('reset').addEventListener('click', () => {
+    ['reflected', 'stored', 'domInput'].forEach(id => {
+      document.getElementById(id).value = '';
+    });
+    ['reflectedFrame', 'storedFrame', 'domFrame'].forEach(id => {
+      document.getElementById(id).srcdoc = '<p style="font:14px system-ui;padding:10px">Preview reset.</p>';
+    });
+    savedComment = '';
+  });
+
+  // Load the examples on first visit.
+  renderIsolated('reflectedFrame', document.getElementById('reflected').value);
+  renderIsolated('storedFrame', document.getElementById('stored').value);
+  renderIsolated('domFrame', document.getElementById('domInput').value);
+</script>
+</body>
+</html>
